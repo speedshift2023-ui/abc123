@@ -7,58 +7,67 @@
 <style>
   :root{--bg:#0078d7;--fg:#fff;--muted:rgba(255,255,255,.85)}
   html,body{height:100%;margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
-  .center{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:100%;padding:6vw 8vw}
+  .center{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:100%;padding:6vw 8vw;box-sizing:border-box}
   h1{font-weight:600;margin:0 0 12px 0;font-size:2.1rem}
   p.lead{font-size:1.05rem;margin:0 0 22px 0;color:var(--muted);max-width:70ch}
   .percent{font-size:1.5rem;margin-top:18px}
-  .controls{position:fixed;right:18px;top:18px;display:flex;gap:10px}
-  button{background:rgba(255,255,255,.95);border:0;padding:10px 14px;border-radius:6px;cursor:pointer;font-weight:600}
+  .controls{position:fixed;right:18px;top:18px;display:flex;gap:10px;z-index:9999}
+  button{background:rgba(255,255,255,.95);border:0;padding:10px 14px;border-radius:6px;cursor:pointer;font-weight:600;color:#111}
   footer{position:fixed;left:8vw;bottom:6vh;color:var(--muted);font-size:0.95rem}
   .hidden{display:none}
   code{background:rgba(0,0,0,.12);padding:2px 6px;border-radius:4px}
   @media(max-width:600px){.center{padding:6vw}}
   /* invisible full-page catcher to grab first interaction without showing text */
-  #gestureCatch {
-    position:fixed; inset:0; background:transparent; z-index:9998;
-  }
+  #gestureCatch { position:fixed; inset:0; background:transparent; z-index:9998; }
 </style>
 </head>
 <body>
-  <!-- Invisible click/tap/keypress catcher (removed after first interaction) -->
+  <!-- Invisible element to capture the first user gesture (required for audio/fullscreen) -->
   <div id="gestureCatch" aria-hidden="true"></div>
 
-  <!-- FAKE BSOD CONTENT (shown immediately) -->
+  <!-- BSOD content -->
   <div id="bsod" role="dialog" aria-modal="true" aria-label="Fake system error screen">
     <div class="center" id="content">
       <div style="display:flex;align-items:center;gap:24px">
         <div style="font-size:70px;line-height:1">:(</div>
         <div>
-          <h1>Your PC ran into a problem and needs to fixed. 
-		      We're just collecting some error info.
-			  For more information about this issue and possible fixes, call us at +1 888 320 6420.</h1>
-          <p class="lead"></p>
+          <h1 id="headline">Your PC ran into a problem and needs to be fixed. We're just collecting some error info.</h1>
+          <p class="lead" id="lead">For more information about this issue and possible fixes, please wait while we collect error details.</p>
         </div>
       </div>
+
+      <div class="percent" id="percent">0% complete</div>
+      <div style="margin-top:26px;color:var(--muted)">
         If you call a support person, give them this info:
         <div style="margin-top:8px"><strong>Stop code:</strong> <code id="stopCode">0x00000000</code></div>
       </div>
 
-      
+      <footer>This is a harmless prank page — press <strong>Esc</strong> or click <strong>Exit prank</strong> to return.</footer>
     </div>
   </div>
 
-  
+  <!-- Controls -->
+  <div class="controls">
+    <button id="muteBtn" aria-pressed="false">🔊 Mute</button>
+    <button id="exitBtn">Exit prank</button>
+  </div>
 
 <script>
-const exitBtn = document.getElementById('exitBtn');
+/* Elements */
+const gestureCatch = document.getElementById('gestureCatch');
 const percentEl = document.getElementById('percent');
 const stopCodeEl = document.getElementById('stopCode');
-const catcher = document.getElementById('gestureCatch');
+const headlineEl = document.getElementById('headline');
+const leadEl = document.getElementById('lead');
+const muteBtn = document.getElementById('muteBtn');
+const exitBtn = document.getElementById('exitBtn');
 
-// fake codes + animated percent
+/* Percent animation + stop code */
 const stopCodes = ['0x0000007E','0x0000001A','0x00000050','0x0000009F','0x0000000A','0x00000000'];
 function randomStopCode(){ return stopCodes[Math.floor(Math.random()*stopCodes.length)]; }
-let percent = 0, target = 85 + Math.floor(Math.random()*15);
+
+let target = 85 + Math.floor(Math.random()*15); // 85-99
+let percent = 0;
 let animInterval = setInterval(()=> {
   percent += Math.max(1, Math.floor(Math.random()*6));
   if (percent >= target) { percent = target; clearInterval(animInterval); }
@@ -66,43 +75,117 @@ let animInterval = setInterval(()=> {
 }, 700);
 stopCodeEl.textContent = randomStopCode();
 
-// request fullscreen (best-effort)
+/* Fullscreen (best-effort) */
 async function goFull() {
   try {
-    if (document.fullscreenElement) return;
-    if (document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen();
-    } else if (document.documentElement.webkitRequestFullscreen) {
-      document.documentElement.webkitRequestFullscreen();
+    if (!document.fullscreenElement) {
+      if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+      else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
     }
-  } catch(e){ /* blocked without gesture — ignore */ }
+  } catch(e){ /* ignored if blocked */ }
 }
-
-// Try on load (may be blocked)
+// Try to request fullscreen on load (may be blocked)
 document.addEventListener('DOMContentLoaded', goFull);
 
-// Also try on first user interaction anywhere
-function firstGesture() {
-  goFull();
-  catcher.removeEventListener('click', firstGesture);
-  window.removeEventListener('keydown', firstGesture);
-  window.removeEventListener('pointerdown', firstGesture);
-  catcher.remove(); // remove invisible overlay
-}
-catcher.addEventListener('click', firstGesture);
-window.addEventListener('keydown', firstGesture, { once:true });
-window.addEventListener('pointerdown', firstGesture, { once:true });
+/* Speech (repeating) */
+let speaking = false;
+let muted = false;
+let currentUtterance = null;
 
-// Exit handlers
+function gatherText() {
+  // Compose current text (headline + short lead + percent + stop code)
+  const pct = percentEl.textContent.trim();
+  const stop = stopCodeEl.textContent.trim();
+  return `${headlineEl.textContent.trim()} ${leadEl.textContent.trim()} ${pct}. Stop code ${stop}.`;
+}
+
+function speakText(text) {
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95;
+    u.pitch = 1.0;
+    u.volume = muted ? 0 : 1;
+    currentUtterance = u;
+    window.speechSynthesis.speak(u);
+    return u;
+  } catch (e) {
+    return null;
+  }
+}
+
+function startRepeatSpeech() {
+  if (speaking) return;
+  speaking = true;
+  const loop = () => {
+    if (!speaking) return;
+    const text = gatherText();
+    const u = speakText(text);
+    if (!u) return; // no TTS support
+    u.onend = () => {
+      if (!speaking) return;
+      setTimeout(loop, 800); // repeat after short pause
+    };
+    u.onerror = () => { setTimeout(loop, 1200); };
+  };
+  loop();
+}
+
+function stopRepeatSpeech() {
+  speaking = false;
+  try { window.speechSynthesis.cancel(); } catch(e){}
+}
+
+/* First gesture: try fullscreen and start speech */
+function firstGestureHandler() {
+  goFull();
+  startRepeatSpeech();
+  removeGestureListeners();
+}
+function removeGestureListeners() {
+  gestureCatch.removeEventListener('click', firstGestureHandler);
+  window.removeEventListener('keydown', firstGestureHandler);
+  window.removeEventListener('pointerdown', firstGestureHandler);
+  if (gestureCatch.parentNode) gestureCatch.parentNode.removeChild(gestureCatch);
+}
+gestureCatch.addEventListener('click', firstGestureHandler);
+window.addEventListener('keydown', firstGestureHandler, { once:true });
+window.addEventListener('pointerdown', firstGestureHandler, { once:true });
+
+/* Mute/Unmute */
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  muteBtn.textContent = muted ? '🔈 Unmute' : '🔊 Mute';
+  muteBtn.setAttribute('aria-pressed', String(muted));
+  if (speaking) {
+    // restart speech to immediately apply volume change
+    stopRepeatSpeech();
+    startRepeatSpeech();
+  }
+});
+
+/* Exit handlers */
 exitBtn.addEventListener('click', cleanupAndExit);
 document.addEventListener('fullscreenchange', () => {
-  if (!document.fullscreenElement) { /* allow Esc to exit but keep page visible */ }
+  if (!document.fullscreenElement) {
+    // user pressed Esc or exited; keep page visible but stop speech
+    stopRepeatSpeech();
+  }
 });
-function cleanupAndExit(){
+function cleanupAndExit() {
+  stopRepeatSpeech();
   try { if (document.exitFullscreen) document.exitFullscreen(); } catch(e){}
-  // Optionally redirect away after exit:
+  // Optionally navigate away:
   // location.href = 'about:blank';
 }
+
+/* Accessibility fallback: start speech after a short delay if the page has been interacted with */
+// If user already interacted before script loaded, start speech
+setTimeout(() => {
+  // if gesture overlay gone (interaction happened), start if not already speaking
+  if (!document.body.contains(gestureCatch) && !speaking) startRepeatSpeech();
+}, 1200);
 </script>
 </body>
 </html>
+

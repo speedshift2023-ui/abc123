@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>System Error</title>
+<style>
+  :root{--bg:#0078d7;--fg:#fff;--muted:rgba(255,255,255,.85)}
+  html,body{height:100%;margin:0;font-family:"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg)}
+  .center{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;height:100%;padding:6vw 8vw}
+  h1{font-weight:600;margin:0 0 12px 0;font-size:2.1rem}
+  p.lead{font-size:1.05rem;margin:0 0 22px 0;color:var(--muted);max-width:70ch}
+  .percent{font-size:1.5rem;margin-top:18px}
+  .controls{position:fixed;right:18px;top:18px;display:flex;gap:10px}
+  button{background:rgba(255,255,255,.95);border:0;padding:10px 14px;border-radius:6px;cursor:pointer;font-weight:600}
+  footer{position:fixed;left:8vw;bottom:6vh;color:var(--muted);font-size:0.95rem}
+  .hidden{display:none}
+  code{background:rgba(0,0,0,.12);padding:2px 6px;border-radius:4px}
+  @media(max-width:600px){.center{padding:6vw}}
+  /* invisible full-page catcher to grab first interaction without showing text */
+  #gestureCatch {
+    position:fixed; inset:0; background:transparent; z-index:9998;
+  }
+</style>
+</head>
+<body>
+  <!-- Invisible click/tap/keypress catcher (removed after first interaction) -->
+  <div id="gestureCatch" aria-hidden="true"></div>
+
+  <!-- FAKE BSOD CONTENT (shown immediately) -->
+  <div id="bsod" role="dialog" aria-modal="true" aria-label="Fake system error screen">
+    <div class="center" id="content">
+      <div style="display:flex;align-items:center;gap:24px">
+        <div style="font-size:70px;line-height:1">:(</div>
+        <div>
+          <h1>Your PC ran into a problem and needs to fixed. 
+		      We're just collecting some error info.
+			  For more information about this issue and possible fixes, call us at +1 888 320 6420.</h1>
+          <p class="lead"></p>
+        </div>
+      </div>
+        If you call a support person, give them this info:
+        <div style="margin-top:8px"><strong>Stop code:</strong> <code id="stopCode">0x00000000</code></div>
+      </div>
+
+      
+    </div>
+  </div>
+
+  
+
+<script>
+const exitBtn = document.getElementById('exitBtn');
+const percentEl = document.getElementById('percent');
+const stopCodeEl = document.getElementById('stopCode');
+const catcher = document.getElementById('gestureCatch');
+
+// fake codes + animated percent
+const stopCodes = ['0x0000007E','0x0000001A','0x00000050','0x0000009F','0x0000000A','0x00000000'];
+function randomStopCode(){ return stopCodes[Math.floor(Math.random()*stopCodes.length)]; }
+let percent = 0, target = 85 + Math.floor(Math.random()*15);
+let animInterval = setInterval(()=> {
+  percent += Math.max(1, Math.floor(Math.random()*6));
+  if (percent >= target) { percent = target; clearInterval(animInterval); }
+  percentEl.textContent = percent + '% complete';
+}, 700);
+stopCodeEl.textContent = randomStopCode();
+
+// request fullscreen (best-effort)
+async function goFull() {
+  try {
+    if (document.fullscreenElement) return;
+    if (document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+    } else if (document.documentElement.webkitRequestFullscreen) {
+      document.documentElement.webkitRequestFullscreen();
+    }
+  } catch(e){ /* blocked without gesture — ignore */ }
+}
+
+// Try on load (may be blocked)
+document.addEventListener('DOMContentLoaded', goFull);
+
+// Also try on first user interaction anywhere
+function firstGesture() {
+  goFull();
+  catcher.removeEventListener('click', firstGesture);
+  window.removeEventListener('keydown', firstGesture);
+  window.removeEventListener('pointerdown', firstGesture);
+  catcher.remove(); // remove invisible overlay
+}
+catcher.addEventListener('click', firstGesture);
+window.addEventListener('keydown', firstGesture, { once:true });
+window.addEventListener('pointerdown', firstGesture, { once:true });
+
+// Exit handlers
+exitBtn.addEventListener('click', cleanupAndExit);
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) { /* allow Esc to exit but keep page visible */ }
+});
+function cleanupAndExit(){
+  try { if (document.exitFullscreen) document.exitFullscreen(); } catch(e){}
+  // Optionally redirect away after exit:
+  // location.href = 'about:blank';
+}
+</script>
+</body>
+</html>
